@@ -21,14 +21,11 @@ start_watchers() {
     if ! pgrep -f '^wl-paste --watch cliphist store$' >/dev/null 2>&1; then
         setsid -f wl-paste --watch cliphist store >/dev/null 2>&1 || true
     fi
-    if ! pgrep -f '^wl-paste --primary --watch cliphist store$' >/dev/null 2>&1; then
-        setsid -f wl-paste --primary --watch cliphist store >/dev/null 2>&1 || true
-    fi
 }
 
 stop_watchers() {
     local pids
-    pids=$(pgrep -f '^wl-paste( --primary)? --watch cliphist store$' || true)
+    pids=$(pgrep -f '^wl-paste --watch cliphist store$' || true)
     watchers_stopped=1
     if [ -n "$pids" ]; then
         kill $pids 2>/dev/null || true

@@ -645,6 +645,5 @@ binds {
 spawn-at-startup "swaybg" "-i" "/var/mnt/storage/Обоины/3840x2100.png" "-m" "fill"
 spawn-at-startup "/home/vladikusb/Загрузки/TgWsProxy_linux_amd64"
 
-// История буфера обмена (cliphist).
+// История буфера обмена (cliphist). Только обычный буфер, без primary-выделения.
 spawn-sh-at-startup "wl-paste --watch cliphist store"
-spawn-sh-at-startup "wl-paste --primary --watch cliphist store"

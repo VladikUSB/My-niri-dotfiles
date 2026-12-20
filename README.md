@@ -30,7 +30,7 @@
 ## Зависимости
 
 - `niri`, `waybar`, `mako`
-- `cliphist`, `wl-clipboard` (`wl-copy`, `wl-paste`)
+- `cliphist`, `wl-clipboard` (`wl-copy`, `wl-paste`; в историю пишется только обычный буфер, выделение текста primary туда не попадает)
 - `fuzzel`
 - `python-gobject`, GTK3, `gdk-pixbuf2`
 - опционально `dolphin` для файлового менеджера

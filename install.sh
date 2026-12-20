@@ -174,15 +174,13 @@ reload_session() {
         echo "mako: конфиг перезагружен."
     fi
 
-    # В текущей сессии spawn-at-startup не выполняется — запускаем watcher'ы вручную.
+    # В текущей сессии spawn-at-startup не выполняется — запускаем watcher вручную.
+    # Следим только за обычным буфером обмена, не за primary (выделением текста).
     if command -v wl-paste >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}" ]; then
         if ! pgrep -f '^wl-paste --watch cliphist store$' >/dev/null 2>&1; then
             setsid -f wl-paste --watch cliphist store >/dev/null 2>&1 || true
         fi
-        if ! pgrep -f '^wl-paste --primary --watch cliphist store$' >/dev/null 2>&1; then
-            setsid -f wl-paste --primary --watch cliphist store >/dev/null 2>&1 || true
-        fi
-        echo "cliphist: watcher'ы запущены."
+        echo "cliphist: watcher запущен."
     fi
 }
 
