@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Меню питания для кнопки на waybar.
+set -euo pipefail
+
+choice=$(printf '%s\n' \
+    "Выключить" \
+    "Перезагрузить" \
+    "Спящий режим" \
+    "Выйти из сеанса" | \
+    fuzzel --dmenu --prompt "Питание: " --lines 4 --width 24 \
+        --anchor=top-right --x-margin 8 --y-margin 36) || exit 0
+
+case "$choice" in
+    "Выключить")
+        systemctl poweroff
+        ;;
+    "Перезагрузить")
+        systemctl reboot
+        ;;
+    "Спящий режим")
+        systemctl suspend
+        ;;
+    "Выйти из сеанса")
+        if [ -n "${XDG_SESSION_ID:-}" ]; then
+            loginctl terminate-session "$XDG_SESSION_ID"
+        else
+            niri msg action quit --skip-confirmation
+        fi
+        ;;
+esac

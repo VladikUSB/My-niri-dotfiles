@@ -1,0 +1,37 @@
+# Уведомления в стиле niri/waybar (тёмный фон, тёплый текст, палитра обоев).
+
+font=JetBrains Mono 10
+background-color=#121412f2
+text-color=#e3d9c6
+border-color=#3d4539
+border-size=2
+border-radius=10
+progress-color=over #a7b58a
+
+width=340
+height=140
+padding=12,14
+margin=10
+outer-margin=12
+max-visible=5
+max-icon-size=48
+icons=1
+markup=1
+actions=1
+history=1
+max-history=10
+
+default-timeout=5000
+ignore-timeout=0
+
+format=<b>%s</b>\n%b
+
+# Срочные уведомления — терракотовый акцент из обоев.
+[urgency=critical]
+border-color=#d38c6f
+border-size=3
+default-timeout=0
+
+# Низкий приоритет — спокойный тёмно-зелёный.
+[urgency=low]
+border-color=#474e3d

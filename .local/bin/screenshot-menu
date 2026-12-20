@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Встроенный скриншот niri + меню по центру: скопировать, сохранить или отменить.
+# На время съёмки останавливаем watcher'ы cliphist и возвращаем прежний буфер,
+# чтобы скриншот не попадал в буфер/историю до явного выбора пользователя.
+set -euo pipefail
+
+NIRI="$HOME/.local/bin/niri"
+runtime="${XDG_RUNTIME_DIR:-/tmp}"
+tmp="$runtime/niri-screenshot-$$.png"
+prev_file="$runtime/niri-screenshot-prev-$$"
+events="$runtime/niri-screenshot-$$.events"
+evpid=""
+watchers_stopped=0
+prev_mime=""
+
+start_watchers() {
+    if [ "$watchers_stopped" -ne 1 ]; then
+        return
+    fi
+    watchers_stopped=0
+    if ! pgrep -f '^wl-paste --watch cliphist store$' >/dev/null 2>&1; then
+        setsid -f wl-paste --watch cliphist store >/dev/null 2>&1 || true
+    fi
+    if ! pgrep -f '^wl-paste --primary --watch cliphist store$' >/dev/null 2>&1; then
+        setsid -f wl-paste --primary --watch cliphist store >/dev/null 2>&1 || true
+    fi
+}
+
+stop_watchers() {
+    local pids
+    pids=$(pgrep -f '^wl-paste( --primary)? --watch cliphist store$' || true)
+    watchers_stopped=1
+    if [ -n "$pids" ]; then
+        kill $pids 2>/dev/null || true
+    fi
+    sleep 0.05
+}
+
+restore_previous_clipboard() {
+    if [ -n "$prev_mime" ] && [ -f "$prev_file" ]; then
+        wl-copy -t "$prev_mime" < "$prev_file" || wl-copy --clear || true
+    else
+        wl-copy --clear || true
+    fi
+}
+
+cleanup() {
+    if [ -n "$evpid" ]; then
+        kill "$evpid" 2>/dev/null || true
+    fi
+    rm -f "$tmp" "$events" "$prev_file"
+    start_watchers
+}
+trap cleanup EXIT
+
+# Снимок текущего буфера обмена (первый предложенный MIME-тип и его данные).
+mime="$(wl-paste --list-types 2>/dev/null | head -n 1 || true)"
+if [ -n "$mime" ] && wl-paste -t "$mime" >"$prev_file" 2>/dev/null; then
+    prev_mime="$mime"
+else
+    rm -f "$prev_file"
+fi
+
+# Подписываемся на события niri, чтобы понять, когда скриншот готов.
+"$NIRI" msg --json event-stream >"$events" 2>/dev/null &
+evpid=$!
+for _ in $(seq 1 50); do
+    [ -s "$events" ] && break
+    sleep 0.02
+done
+
+stop_watchers
+
+# Снимаем во временный файл: niri на этом шаге кладёт картинку в буфер обмена,
+# но watcher'ы остановлены, поэтому в историю cliphist она не попадёт.
+"$NIRI" msg action screenshot --path "$tmp" >/dev/null
+
+# Ждём события ScreenshotCaptured (максимум 90 секунд).
+for _ in $(seq 1 900); do
+    if grep -q 'ScreenshotCaptured' "$events" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+
+kill "$evpid" 2>/dev/null || true
+evpid=""
+
+# Отмена выделения — файла нет, буфер не трогали.
+if [ ! -s "$tmp" ]; then
+    exit 0
+fi
+
+# Сразу возвращаем прежний буфер обмена (или очищаем, если его не было)
+# и возобновляем слежение cliphist уже после этого.
+restore_previous_clipboard
+start_watchers
+
+set +e
+choice=$(printf '%s\n' \
+    "Скопировать в буфер обмена" \
+    "Сохранить в папку" \
+    "Отмена" | \
+    fuzzel --dmenu --prompt "Скриншот: " --lines 3 --width 30 \
+        --anchor=center 2>/dev/null)
+rc=$?
+set -e
+
+# Esc, клик мимо меню или закрытие окна — просто удаляем временный файл.
+[ "$rc" -eq 0 ] || exit 0
+
+case "$choice" in
+    "Скопировать в буфер обмена")
+        wl-copy < "$tmp"
+        ;;
+    "Сохранить в папку")
+        dir="$HOME/Pictures/Screenshots"
+        mkdir -p "$dir"
+        base="Screenshot from $(date +'%Y-%m-%d %H-%M-%S')"
+        dest="$dir/$base.png"
+        n=1
+        while [ -e "$dest" ]; do
+            dest="$dir/$base ($n).png"
+            n=$((n + 1))
+        done
+        mv "$tmp" "$dest"
+        ;;
+    *)
+        # Отмена: временный файл удалится в cleanup, буфер остался прежним.
+        ;;
+esac

@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Графический выбор записи из истории буфера обмена (cliphist) с миниатюрами."""
+import re
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+APP_ID = "org.vladikusb.ClipboardPicker"
+TITLE = "Буфер обмена"
+IMG_W = 116
+THUMB_H = 56
+
+CSS = """
+* {
+    font-family: monospace;
+    font-size: 13px;
+}
+window {
+    background-color: #121412;
+    color: #e3d9c6;
+}
+entry {
+    background-color: #1a1f1a;
+    color: #e3d9c6;
+    caret-color: #a7b58a;
+    border: 1px solid #2b3329;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 10px 12px 6px 12px;
+}
+entry:focus {
+    border-color: #738c6d;
+}
+scrolledwindow {
+    background-color: transparent;
+    border: none;
+}
+list {
+    background-color: transparent;
+}
+row {
+    padding: 6px 10px;
+    border-radius: 8px;
+    margin: 1px 8px;
+}
+row:selected {
+    background-color: #263024;
+}
+.thumb-placeholder {
+    color: #6c7868;
+    font-size: 16px;
+}
+.preview {
+    color: #e3d9c6;
+}
+.meta {
+    color: #8fa08a;
+    font-size: 11px;
+}
+.empty {
+    color: #8fa08a;
+    padding: 24px;
+}
+"""
+
+
+def load_entries():
+    try:
+        raw = subprocess.run(
+            ["cliphist", "list"], capture_output=True, check=False, timeout=10
+        ).stdout
+    except Exception:
+        raw = b""
+    entries = []
+    for line in raw.splitlines():
+        if b"\t" not in line:
+            continue
+        raw_id, raw_preview = line.split(b"\t", 1)
+        try:
+            entry_id = int(raw_id)
+        except ValueError:
+            continue
+        preview = raw_preview.decode("utf-8", "replace")
+        is_image = preview.startswith("[[ binary data")
+        entries.append((entry_id, preview, is_image))
+    return entries
+
+
+def decode_bytes(entry_id):
+    try:
+        return subprocess.run(
+            ["cliphist", "decode", str(entry_id)],
+            capture_output=True,
+            check=False,
+            timeout=10,
+        ).stdout
+    except Exception:
+        return b""
+
+
+def make_thumbnail(data):
+    try:
+        loader = GdkPixbuf.PixbufLoader()
+        loader.write(data)
+        loader.close()
+        pix = loader.get_pixbuf()
+        if pix is None:
+            return None, None
+        w, h = pix.get_width(), pix.get_height()
+        scale = min(IMG_W / w, THUMB_H / h)
+        tw = max(1, int(w * scale))
+        th = max(1, int(h * scale))
+        return pix.scale_simple(tw, th, GdkPixbuf.InterpType.BILINEAR), (w, h)
+    except Exception:
+        return None, None
+
+
+def copy_entry(entry_id):
+    data = decode_bytes(entry_id)
+    if not data:
+        return
+    try:
+        subprocess.run(["wl-copy"], input=data, check=False, timeout=10)
+    except Exception:
+        pass
+
+
+def pretty_image_label(preview):
+    m = re.search(r"(\d+)x(\d+)", preview)
+    if m:
+        return f"Изображение · {m.group(1)}×{m.group(2)}"
+    return "Изображение"
+
+
+class Picker(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.entries = []
+        self.rows = []
+        self.window = None
+        self.listbox = None
+        self.search = None
+        self.scrolled = None
+        self._closing = False
+        self._was_active = False
+        self._armed = False
+        self._arm_pending = False
+
+    def do_activate(self):
+        self.window = Gtk.ApplicationWindow(application=self)
+        self.window.set_title(TITLE)
+        self.window.set_default_size(440, 520)
+        self.window.set_size_request(440, 520)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS.encode())
+        screen = Gdk.Screen.get_default()
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.window.add(root)
+
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Поиск по буферу…")
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("key-press-event", self.on_search_key)
+        self.search.connect("activate", self.on_search_activate)
+        root.pack_start(self.search, False, False, 0)
+
+        self.scrolled = Gtk.ScrolledWindow()
+        self.scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scrolled.set_vexpand(True)
+        root.pack_start(self.scrolled, True, True, 0)
+
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.listbox.set_activate_on_single_click(True)
+        self.listbox.set_filter_func(self.filter_row)
+        self.listbox.connect("row-activated", self.on_row_activated)
+        self.listbox.connect("key-press-event", self.on_list_key)
+        self.scrolled.add(self.listbox)
+        self.query = ""
+
+        self.reload()
+        self.window.connect("key-press-event", self.on_window_key)
+        self.window.connect("notify::is-active", self.on_active_changed)
+        self.window.show_all()
+
+        if self.rows:
+            self.listbox.select_row(self.rows[0])
+
+        def focus_search():
+            self.search.grab_focus()
+            return False
+
+        GLib.idle_add(focus_search)
+
+    def reload(self):
+        for child in self.listbox.get_children():
+            self.listbox.remove(child)
+        self.rows = []
+        raw_entries = load_entries()
+        self.entries = []
+
+        if not raw_entries:
+            label = Gtk.Label(label="История буфера обмена пуста")
+            label.get_style_context().add_class("empty")
+            label.set_hexpand(True)
+            label.set_vexpand(True)
+            self.listbox.add(label)
+            label.show_all()
+            return
+
+        for entry_id, preview, is_image in raw_entries:
+            row = Gtk.ListBoxRow()
+            row.entry_id = entry_id
+            row.is_image = is_image
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            row.add(outer)
+
+            thumb_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            thumb_box.set_size_request(IMG_W, THUMB_H)
+            thumb_box.set_valign(Gtk.Align.CENTER)
+            thumb_box.set_halign(Gtk.Align.CENTER)
+            outer.pack_start(thumb_box, False, False, 0)
+
+            text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            text_box.set_valign(Gtk.Align.CENTER)
+            outer.pack_start(text_box, True, True, 0)
+
+            if is_image:
+                data = decode_bytes(entry_id)
+                pix, dims = make_thumbnail(data)
+                if pix is not None:
+                    img = Gtk.Image.new_from_pixbuf(pix)
+                    thumb_box.pack_start(img, True, True, 0)
+                    label_text = f"Изображение · {dims[0]}×{dims[1]}"
+                else:
+                    ph = Gtk.Label(label="[IMG]")
+                    ph.get_style_context().add_class("thumb-placeholder")
+                    thumb_box.pack_start(ph, True, True, 0)
+                    label_text = pretty_image_label(preview)
+                primary = Gtk.Label(label=label_text)
+                primary.set_xalign(0)
+                primary.set_ellipsize(3)  # Pango.EllipsizeMode.END
+                primary.get_style_context().add_class("preview")
+                text_box.pack_start(primary, False, False, 0)
+                meta = Gtk.Label(label="Нажмите, чтобы скопировать")
+                meta.set_xalign(0)
+                meta.get_style_context().add_class("meta")
+                text_box.pack_start(meta, False, False, 0)
+            else:
+                ph = Gtk.Label(label="Aa")
+                ph.get_style_context().add_class("thumb-placeholder")
+                thumb_box.pack_start(ph, True, True, 0)
+                one_line = " ".join(preview.split())
+                if not one_line:
+                    one_line = "(пусто)"
+                primary = Gtk.Label(label=one_line)
+                primary.set_xalign(0)
+                primary.set_ellipsize(3)
+                primary.set_max_width_chars(34)
+                primary.set_line_wrap(True)
+                primary.set_lines(2)
+                primary.set_line_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
+                primary.get_style_context().add_class("preview")
+                text_box.pack_start(primary, False, False, 0)
+
+            outer.show_all()
+            self.listbox.add(row)
+            search_text = one_line if not is_image else "изображение скриншот " + preview
+            row.search_text = search_text.lower()
+            self.rows.append(row)
+
+        # Первая строка выбрана, поиск получит фокус после показа.
+        if self.rows:
+            self.listbox.select_row(self.rows[0])
+
+    def filter_row(self, row):
+        if not self.query:
+            return True
+        if not hasattr(row, "search_text"):
+            return True
+        return self.query in row.search_text or self.query in str(getattr(row, "entry_id", ""))
+
+    def visible_rows(self):
+        return [r for r in self.rows if self.filter_row(r)]
+
+    def ensure_visible(self, row):
+        if row is None:
+            return
+
+        def do_scroll():
+            if self.scrolled is None or row is None:
+                return False
+            adj = self.scrolled.get_vadjustment()
+            alloc = row.get_allocation()
+            top = alloc.y
+            bottom = alloc.y + alloc.height
+            value = adj.get_value()
+            page = adj.get_page_size()
+            if top < value:
+                adj.set_value(top)
+            elif bottom > value + page:
+                adj.set_value(bottom - page)
+            return False
+
+        GLib.idle_add(do_scroll)
+
+    def on_search(self, entry):
+        self.query = entry.get_text().strip().lower()
+        self.listbox.invalidate_filter()
+        vis = self.visible_rows()
+        if vis:
+            if self.listbox.get_selected_row() not in vis:
+                self.listbox.select_row(vis[0])
+                self.ensure_visible(vis[0])
+            else:
+                self.ensure_visible(self.listbox.get_selected_row())
+        else:
+            self.listbox.select_row(None)
+
+    def log(self, *a):
+        import os
+
+        if os.environ.get("CLIP_PICKER_DEBUG"):
+            print("[picker]", *a, file=sys.stderr, flush=True)
+
+    def close_app(self):
+        import os
+
+        if self._closing:
+            return
+        self._closing = True
+        if self.window is not None:
+            self.window.destroy()
+        self.quit()
+        # Страховка: гарантированно завершаем процесс, если цикл GTK не вышел сразу.
+        GLib.timeout_add(300, lambda: (os._exit(0), False)[1])
+
+    def arm_focus_loss(self):
+        self._arm_pending = False
+        if self.window is None or self._closing:
+            return False
+        self._armed = True
+        if self._was_active and not self.window.is_active():
+            self.log("focus lost during startup, closing")
+            self.close_app()
+        return False
+
+    def on_active_changed(self, window, pspec):
+        active = window.is_active()
+        self.log("active changed:", active, "was:", self._was_active)
+        if active:
+            self._was_active = True
+            if not self._armed and not self._arm_pending:
+                self._arm_pending = True
+                GLib.timeout_add(350, self.arm_focus_loss)
+        elif self._was_active and self._armed and not self._closing:
+            self.log("focus lost, closing")
+            self.close_app()
+
+    def on_search_key(self, entry, event):
+        key = event.keyval
+        self.log("search key", key)
+        if key == Gdk.KEY_Escape:
+            self.close_app()
+            return True
+        if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            row = self.listbox.get_selected_row()
+            if row is None or not hasattr(row, "entry_id"):
+                vis = self.visible_rows()
+                row = vis[0] if vis else None
+            self.choose_row(row)
+            return True
+        if key in (Gdk.KEY_Down, Gdk.KEY_Up):
+            vis = self.visible_rows()
+            if not vis:
+                return True
+            cur = self.listbox.get_selected_row()
+            idx = vis.index(cur) if cur in vis else 0
+            if key == Gdk.KEY_Down:
+                idx = min(len(vis) - 1, idx + 1)
+            else:
+                idx = max(0, idx - 1)
+            self.listbox.select_row(vis[idx])
+            self.ensure_visible(vis[idx])
+            return True
+        return False
+
+    def on_search_activate(self, entry):
+        vis = self.visible_rows()
+        self.log("activate vis", [r.entry_id for r in vis])
+        if self.listbox.get_selected_row() is not None:
+            self.choose_row(self.listbox.get_selected_row())
+        elif vis:
+            self.choose_row(vis[0])
+
+    def on_list_key(self, widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close_app()
+            return True
+        return False
+
+    def on_row_activated(self, listbox, row):
+        self.choose_row(row)
+
+    def choose_row(self, row):
+        self.log("choose_row", getattr(row, "entry_id", None) if row else None)
+        if row is None or not hasattr(row, "entry_id"):
+            return
+        entry_id = row.entry_id
+        copy_entry(entry_id)
+        self.log("copied", entry_id)
+        self.close_app()
+
+    def on_window_key(self, widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close_app()
+            return True
+        return False
+
+
+def main():
+    GLib.set_prgname("clipboard-picker")
+    app = Picker()
+    app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    main()
