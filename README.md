@@ -10,6 +10,12 @@
 | `.config/waybar/config.jsonc` | Модули Waybar, включая кнопку питания |
 | `.config/waybar/style.css` | Тема Waybar под палитру обоев |
 | `.config/mako/config` | Уведомления mako в стиле niri |
+| `.config/fuzzel/fuzzel.ini` | Тема fuzzel для меню питания и скриншотов |
+| `.config/kdeglobals` | Цвета, шрифты и параметры KDE/Qt (тёмная палитра, GoMono Nerd Font) |
+| `.config/dolphinrc` | Настройки Dolphin (скрытое меню, размер иконок) |
+| `.config/breezerc` | Прозрачность меню Breeze |
+| `.config/qt6ct/qt6ct.conf` | Qt6: Fusion, шрифты, диалоги KDE |
+| `.config/environment.d/99-kde-theme.conf` | `QT_QPA_PLATFORMTHEME=kde` для Qt-приложений |
 | `.local/bin/clipboard-picker` | GTK3-пикер буфера обмена с миниатюрами (cliphist) |
 | `.local/bin/screenshot-menu` | Обёртка над встроенным скриншотом niri с меню «копировать / сохранить» |
 | `.local/bin/power-menu` | Меню питания для Waybar (fuzzel) |
@@ -27,12 +33,26 @@
 - Уменьшенные гапсы (`6`), скругления окон `10px`, рамки в цветах обоев.
 - Mako: тёмные уведомления, скругления, акценты из палитры обоев.
 
+## Qt/KDE
+
+Файлы `kdeglobals`, `dolphinrc`, `breezerc` и `qt6ct/qt6ct.conf` скопированы из рабочей системы без изменений, поэтому Dolphin и другие Qt-приложения выглядят так же, как в оригинале. Палитра задана прямо в `kdeglobals`, отдельный файл цветовой схемы не нужен.
+
+`~/.config/environment.d/99-kde-theme.conf` выставляет `QT_QPA_PLATFORMTHEME=kde`, чтобы Qt использовал `plasma-integration` и настройки KDE. Переменная подхватывается при следующем входе; для текущей сессии можно выполнить:
+
+```sh
+export QT_QPA_PLATFORMTHEME=kde
+```
+
+Пакеты `plasma-integration` и `breeze-icons` обязательны для корректных иконок и диалогов Dolphin, а стиль Breeze даёт пакет `breeze` (Debian — `breeze`, Fedora — `kde-style-breeze`, openSUSE — `breeze6`). Полный Plasma для этого не нужен: `plasma-integration` — отдельный плагин платформы. `qt6ct` оставлен как запасной вариант оформления Qt6. Шрифт `GoMono Nerd Font` должен быть установлен, иначе KDE/Qt подставит другой моноширинный шрифт.
+
 ## Зависимости
 
 - `niri`, `waybar`, `mako`
 - `cliphist`, `wl-clipboard` (`wl-copy`, `wl-paste`; в историю пишется только обычный буфер, выделение текста primary туда не попадает)
 - `fuzzel`
 - `python-gobject`, GTK3, `gdk-pixbuf2`
+- `qt6ct`, `plasma-integration`, `breeze`/`breeze-icons` — Qt/KDE-оформление Dolphin
+- шрифт `GoMono Nerd Font` (в Arch: `ttf-go-nerd`)
 - опционально `dolphin` для файлового менеджера
 
 ## Установка
