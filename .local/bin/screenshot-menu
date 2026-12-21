@@ -4,7 +4,14 @@
 # чтобы скриншот не попадал в буфер/историю до явного выбора пользователя.
 set -euo pipefail
 
-NIRI="$HOME/.local/bin/niri"
+if [ -x "$HOME/.local/bin/niri" ]; then
+    NIRI="$HOME/.local/bin/niri"
+elif command -v niri >/dev/null 2>&1; then
+    NIRI="$(command -v niri)"
+else
+    echo "niri не найден в PATH и в ~/.local/bin" >&2
+    exit 1
+fi
 runtime="${XDG_RUNTIME_DIR:-/tmp}"
 tmp="$runtime/niri-screenshot-$$.png"
 prev_file="$runtime/niri-screenshot-prev-$$"

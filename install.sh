@@ -59,10 +59,23 @@ as_root() {
 install_arch() {
     local packages=(
         niri waybar mako cliphist wl-clipboard fuzzel
-        python-gobject gtk3 gdk-pixbuf2
+        python python-gobject gtk3 gdk-pixbuf2
         ttf-jetbrains-mono dolphin
         qt6ct plasma-integration breeze breeze-icons ttf-go-nerd
+        alacritty swaybg swaylock brightnessctl playerctl pavucontrol
+        networkmanager
     )
+
+    # wpctl из WirePlumber нужен для клавиш громкости.
+    # Не трогаем звук, если в системе уже есть PulseAudio.
+    if ! command -v wpctl >/dev/null 2>&1; then
+        if pacman -Qq pulseaudio >/dev/null 2>&1; then
+            echo "Обнаружен PulseAudio: пакеты PipeWire не добавляю." >&2
+        else
+            packages+=(pipewire pipewire-pulse wireplumber)
+        fi
+    fi
+
     as_root pacman -S --needed --noconfirm "${packages[@]}"
 }
 

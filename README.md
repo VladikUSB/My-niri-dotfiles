@@ -43,14 +43,17 @@
 export QT_QPA_PLATFORMTHEME=kde
 ```
 
-Пакеты `plasma-integration` и `breeze-icons` обязательны для корректных иконок и диалогов Dolphin, а стиль Breeze даёт пакет `breeze` (Debian — `breeze`, Fedora — `kde-style-breeze`, openSUSE — `breeze6`). Полный Plasma для этого не нужен: `plasma-integration` — отдельный плагин платформы. `qt6ct` оставлен как запасной вариант оформления Qt6. Шрифт `GoMono Nerd Font` должен быть установлен, иначе KDE/Qt подставит другой моноширинный шрифт.
+Для корректных иконок и диалогов Dolphin нужны `plasma-integration` и `breeze-icons`, а стиль Breeze даёт пакет `breeze` (Debian — `breeze`, Fedora — `kde-style-breeze`, openSUSE — `breeze6`). Запускать сеанс Plasma при этом не нужно. Но на Arch `plasma-integration` по зависимостям тянет `xdg-desktop-portal-kde` → `plasma-workspace` → `kwin`, то есть установится большая часть Plasma, хотя оболочка не запускается. Если нужен минимальный набор без Plasma-пакетов, остаётся `qt6ct` + `breeze`, но палитра будет из `darker.conf`, а не из `kdeglobals`. `qt6ct` оставлен как запасной вариант оформления Qt6. Шрифт `GoMono Nerd Font` должен быть установлен, иначе KDE/Qt подставит другой моноширинный шрифт.
 
 ## Зависимости
 
 - `niri`, `waybar`, `mako`
 - `cliphist`, `wl-clipboard` (`wl-copy`, `wl-paste`; в историю пишется только обычный буфер, выделение текста primary туда не попадает)
 - `fuzzel`
-- `python-gobject`, GTK3, `gdk-pixbuf2`
+- `python`, `python-gobject`, GTK3, `gdk-pixbuf2` — для пикера буфера обмена
+- `alacritty`, `swaybg`, `swaylock`, `brightnessctl`, `playerctl`, `pavucontrol` — команды из биндов и Waybar
+- `networkmanager` — модуль сети в Waybar
+- `pipewire`, `wireplumber` (и `pipewire-pulse` для PulseAudio-приложений) — `wpctl` и звук; вместо них можно оставить PulseAudio
 - `qt6ct`, `plasma-integration`, `breeze`/`breeze-icons` — Qt/KDE-оформление Dolphin
 - шрифт `GoMono Nerd Font` (в Arch: `ttf-go-nerd`)
 - опционально `dolphin` для файлового менеджера
@@ -64,6 +67,15 @@ export QT_QPA_PLATFORMTHEME=kde
 ```
 
 Скрипт сам определит пакетный менеджер (Arch/CachyOS, Debian/Ubuntu, Fedora, openSUSE), установит зависимости, скопирует конфиги, сделает резервную копию старых файлов и перезагрузит niri/waybar/mako.
+
+На Arch и Arch-based дистрибутивах (`CachyOS`, `Manjaro`, `EndeavourOS` и т. п.) дополнительно ставятся `python`, `alacritty`, `swaybg`, `swaylock`, `brightnessctl`, `playerctl`, `pavucontrol`, `networkmanager` и, если нет `wpctl`, пакеты PipeWire. Сами сервисы скрипт не включает:
+
+```sh
+sudo systemctl enable --now NetworkManager
+systemctl --user enable --now pipewire pipewire-pulse wireplumber
+```
+
+Если в системе уже есть PulseAudio, установщик не трогает звуковые пакеты.
 
 Полезные варианты:
 
