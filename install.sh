@@ -61,7 +61,7 @@ install_arch() {
         niri waybar mako cliphist wl-clipboard fuzzel
         python python-gobject gtk3 gdk-pixbuf2
         ttf-jetbrains-mono dolphin
-        qt6ct plasma-integration breeze breeze-icons ttf-go-nerd
+        qt6ct breeze breeze-icons ttf-go-nerd xdg-desktop-portal-gtk
         alacritty swaybg swaylock brightnessctl playerctl pavucontrol
         networkmanager
     )
@@ -84,7 +84,7 @@ install_debian() {
         niri waybar mako-notifier cliphist wl-clipboard fuzzel
         python3-gi gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0
         fonts-jetbrains-mono dolphin
-        qt6ct plasma-integration breeze-icon-theme breeze
+        qt6ct breeze-icon-theme breeze xdg-desktop-portal-gtk
     )
     as_root apt-get update
     as_root apt-get install -y "${packages[@]}"
@@ -95,7 +95,7 @@ install_fedora() {
         niri waybar mako cliphist wl-clipboard fuzzel
         python3-gobject gtk3 gdk-pixbuf2
         jetbrains-mono-fonts dolphin
-        qt6ct plasma-integration kf6-breeze-icons kde-style-breeze
+        qt6ct kf6-breeze-icons kde-style-breeze xdg-desktop-portal-gtk
     )
     as_root dnf install -y "${packages[@]}"
 }
@@ -106,7 +106,7 @@ install_suse() {
         python3-gobject gtk3 gdk-pixbuf
         typelib-1_0-Gtk-3_0 typelib-1_0-GdkPixbuf-2_0
         jetbrains-mono-fonts dolphin
-        qt6ct plasma6-integration kf6-breeze-icons breeze6
+        qt6ct kf6-breeze-icons breeze6 xdg-desktop-portal-gtk
     )
     as_root zypper --non-interactive install "${packages[@]}"
 }
@@ -170,7 +170,9 @@ reload_session() {
     [ "$DRY_RUN" -eq 0 ] || return 0
 
     local niri_bin=""
-    if [ -x "$HOME/.local/bin/niri" ]; then
+    if [ -x /usr/bin/niri ]; then
+        niri_bin=/usr/bin/niri
+    elif [ -x "$HOME/.local/bin/niri" ]; then
         niri_bin="$HOME/.local/bin/niri"
     elif command -v niri >/dev/null 2>&1; then
         niri_bin="$(command -v niri)"
@@ -218,6 +220,7 @@ install_file ".config/kdeglobals" 644
 install_file ".config/dolphinrc" 644
 install_file ".config/breezerc" 644
 install_file ".config/qt6ct/qt6ct.conf" 644
+install_file ".config/qt6ct/colors/kde.conf" 644
 install_file ".config/environment.d/99-kde-theme.conf" 644
 install_file ".local/bin/clipboard-picker" 755
 install_file ".local/bin/screenshot-menu" 755

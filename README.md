@@ -14,8 +14,9 @@
 | `.config/kdeglobals` | Цвета, шрифты и параметры KDE/Qt (тёмная палитра, GoMono Nerd Font) |
 | `.config/dolphinrc` | Настройки Dolphin (скрытое меню, размер иконок) |
 | `.config/breezerc` | Прозрачность меню Breeze |
-| `.config/qt6ct/qt6ct.conf` | Qt6: Fusion, шрифты, диалоги KDE |
-| `.config/environment.d/99-kde-theme.conf` | `QT_QPA_PLATFORMTHEME=kde` для Qt-приложений |
+| `.config/qt6ct/qt6ct.conf` | Qt6: стиль Breeze, иконки Breeze, шрифты, палитра |
+| `.config/qt6ct/colors/kde.conf` | Палитра qt6ct, перенесённая из `kdeglobals` |
+| `.config/environment.d/99-kde-theme.conf` | `QT_QPA_PLATFORMTHEME=qt6ct` для Qt-приложений |
 | `.local/bin/clipboard-picker` | GTK3-пикер буфера обмена с миниатюрами (cliphist) |
 | `.local/bin/screenshot-menu` | Обёртка над встроенным скриншотом niri с меню «копировать / сохранить» |
 | `.local/bin/power-menu` | Меню питания для Waybar (fuzzel) |
@@ -35,15 +36,21 @@
 
 ## Qt/KDE
 
-Файлы `kdeglobals`, `dolphinrc`, `breezerc` и `qt6ct/qt6ct.conf` скопированы из рабочей системы без изменений, поэтому Dolphin и другие Qt-приложения выглядят так же, как в оригинале. Палитра задана прямо в `kdeglobals`, отдельный файл цветовой схемы не нужен.
+`kdeglobals`, `dolphinrc` и `breezerc` скопированы из рабочей системы без изменений. Чтобы Dolphin и Qt-приложения выглядели так же без установки Plasma, используется `qt6ct`:
 
-`~/.config/environment.d/99-kde-theme.conf` выставляет `QT_QPA_PLATFORMTHEME=kde`, чтобы Qt использовал `plasma-integration` и настройки KDE. Переменная подхватывается при следующем входе; для текущей сессии можно выполнить:
+- `~/.config/environment.d/99-kde-theme.conf` выставляет `QT_QPA_PLATFORMTHEME=qt6ct`;
+- `qt6ct.conf` включает стиль и иконки Breeze, шрифты GoMono и палитру `colors/kde.conf`;
+- `colors/kde.conf` — палитра, перенесённая из `kdeglobals` (акцент, фон, выделение, ссылки).
+
+`plasma-integration` в установщик не входит: на Arch он тянет `xdg-desktop-portal-kde` → `plasma-workspace` → `kwin`, то есть почти весь Plasma. Вместо него для portal-зависимости niri ставится `xdg-desktop-portal-gtk`. Полностью нативные KDE-диалоги и интеграция требуют `plasma-integration`, но тогда на Arch придётся ставить Plasma.
+
+Переменная из `environment.d` подхватывается при следующем входе; для текущей сессии:
 
 ```sh
-export QT_QPA_PLATFORMTHEME=kde
+export QT_QPA_PLATFORMTHEME=qt6ct
 ```
 
-Для корректных иконок и диалогов Dolphin нужны `plasma-integration` и `breeze-icons`, а стиль Breeze даёт пакет `breeze` (Debian — `breeze`, Fedora — `kde-style-breeze`, openSUSE — `breeze6`). Запускать сеанс Plasma при этом не нужно. Но на Arch `plasma-integration` по зависимостям тянет `xdg-desktop-portal-kde` → `plasma-workspace` → `kwin`, то есть установится большая часть Plasma, хотя оболочка не запускается. Если нужен минимальный набор без Plasma-пакетов, остаётся `qt6ct` + `breeze`, но палитра будет из `darker.conf`, а не из `kdeglobals`. `qt6ct` оставлен как запасной вариант оформления Qt6. Шрифт `GoMono Nerd Font` должен быть установлен, иначе KDE/Qt подставит другой моноширинный шрифт.
+Шрифт `GoMono Nerd Font` должен быть установлен, иначе Qt подставит другой моноширинный шрифт.
 
 ## Зависимости
 
@@ -54,7 +61,7 @@ export QT_QPA_PLATFORMTHEME=kde
 - `alacritty`, `swaybg`, `swaylock`, `brightnessctl`, `playerctl`, `pavucontrol` — команды из биндов и Waybar
 - `networkmanager` — модуль сети в Waybar
 - `pipewire`, `wireplumber` (и `pipewire-pulse` для PulseAudio-приложений) — `wpctl` и звук; вместо них можно оставить PulseAudio
-- `qt6ct`, `plasma-integration`, `breeze`/`breeze-icons` — Qt/KDE-оформление Dolphin
+- `qt6ct`, `breeze`/`breeze-icons`, `xdg-desktop-portal-gtk` — Qt/Dolphin-оформление без Plasma
 - шрифт `GoMono Nerd Font` (в Arch: `ttf-go-nerd`)
 - опционально `dolphin` для файлового менеджера
 
@@ -68,7 +75,7 @@ export QT_QPA_PLATFORMTHEME=kde
 
 Скрипт сам определит пакетный менеджер (Arch/CachyOS, Debian/Ubuntu, Fedora, openSUSE), установит зависимости, скопирует конфиги, сделает резервную копию старых файлов и перезагрузит niri/waybar/mako.
 
-На Arch и Arch-based дистрибутивах (`CachyOS`, `Manjaro`, `EndeavourOS` и т. п.) дополнительно ставятся `python`, `alacritty`, `swaybg`, `swaylock`, `brightnessctl`, `playerctl`, `pavucontrol`, `networkmanager` и, если нет `wpctl`, пакеты PipeWire. Сами сервисы скрипт не включает:
+На Arch и Arch-based дистрибутивах (`CachyOS`, `Manjaro`, `EndeavourOS` и т. п.) дополнительно ставятся `python`, `alacritty`, `swaybg`, `swaylock`, `brightnessctl`, `playerctl`, `pavucontrol`, `networkmanager` и, если нет `wpctl`, пакеты PipeWire. `plasma-integration` и Plasma не устанавливаются. Сами сервисы скрипт не включает:
 
 ```sh
 sudo systemctl enable --now NetworkManager
